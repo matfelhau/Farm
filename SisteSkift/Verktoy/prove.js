@@ -1,0 +1,3 @@
+// Prøveark: node prove.js <modul> <fil> [bredde]
+const { Bilde } = require('./kunst.js'); const m = require('./' + process.argv[2] + '.js'), l = []; (m.folk || m.ting)((n, u) => l.push([n, u])); const B = +process.argv[4] || 960; let x = 4, y = 4, r = 0; const p = []; for (const [n, u] of l) { if (x + u.b > B - 4) { x = 4; y += r + 4; r = 0; } p.push([u, x, y]); x += u.b + 4; r = Math.max(r, u.h); }
+const c = new Bilde(B, y + r + 4); c.flate(0, 0, c.b, c.h, '#6b7080'); p.forEach(([u, x, y]) => c.legg(u, x, y)); require('fs').writeFileSync(process.argv[3], c.png()); console.log(l.length, c.b, c.h);
