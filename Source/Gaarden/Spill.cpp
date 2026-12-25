@@ -67,16 +67,16 @@ void AGaardSpill::EndPlay(const EEndPlayReason::Type Grunn)
 }
 
 // i Dokumenter, så en ny utgave av spillet aldri tar med seg lagringen
-FString AGaardSpill::Fil(const TCHAR* Navn) const { return FString(FPlatformProcess::UserDir()) / TEXT("My Games/Gaarden") / Navn; }
+FString AGaardSpill::Fil(const TCHAR* Navn) const { return (bTest ? Bildemappe : FString(FPlatformProcess::UserDir()) / TEXT("My Games/Gaarden")) / Navn; }
 bool AGaardSpill::Lagre()
 {
-	if (bTest || G.spilt < 1.0) return true;
+	if (G.spilt < 1.0) return true;
 	const std::string T = G.Lagre(); const FString F = Fil(TEXT("gaarden.txt")), Ny = F + TEXT(".ny"); // skrives ved siden av først, så et strømbrudd ikke ødelegger den gamle
 	return FFileHelper::SaveArrayToFile(TArrayView<const uint8>(reinterpret_cast<const uint8*>(T.data()), static_cast<int32>(T.size())), *Ny) && IFileManager::Get().Move(*F, *Ny, true);
 }
 void AGaardSpill::NyGaard()
 {
-	if (!bTest) { Lagre(); IFileManager::Get().Move(*Fil(TEXT("gaarden_forrige.txt")), *Fil(TEXT("gaarden.txt")), true); }
+	Lagre(); IFileManager::Get().Move(*Fil(TEXT("gaarden_forrige.txt")), *Fil(TEXT("gaarden.txt")), true);
 	G.Ny(Kart, static_cast<unsigned>(FDateTime::Now().ToUnixTimestamp() | 1)); Effekter.Reset(); Rist.Reset(); Valgt = 0; Panelet = EPanel::Ingen; Fanfare = Sovtid = Slagtid = -1.0; Kam = FVector2D(G.px, G.py) * R; Pengevis = G.penger;
 }
 

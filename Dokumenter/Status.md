@@ -1,6 +1,6 @@
 # Status
 
-Første prototype. Koden er skrevet og reglene er prøvd, men spillet er ikke bygget i Unreal ennå.
+Første prototype er bygget og pakket (25.12.2026). Neste steg er at Mathias spiller de første 20 minuttene og sier om det er gøy.
 
 ## Mål i ruter (32 piksler)
 Målt etter størrelsesforholdene i Stardew Valley, med egne tegninger. Mathias har godkjent dem (25.12.2026).
