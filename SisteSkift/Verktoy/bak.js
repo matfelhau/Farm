@@ -5,7 +5,10 @@ const UT = path.join(__dirname, '..', 'Data'), alle = new Map(), les = f => fs.r
 const legg = (n, u, fx, fy) => alle.set(n, { u, fx, fy }); require('./byting.js').ting(legg);
 { // folkene tar tid å tegne, så de huskes til tegningene endres
   const nokkel = crypto.createHash('md5').update(Buffer.concat(['byfolk.js', 'figurer.js', 'kunst.js', 'tegn.js'].map(les))).digest('hex'), f = path.join(os.tmpdir(), 'folk_' + nokkel + '.json');
-  if (!fs.existsSync(f)) { const l = []; require('./byfolk.js').folk((n, u, fx, fy) => l.push([n, u.b, u.h, Buffer.from(u.d).toString('base64'), fx, fy])); fs.writeFileSync(f, JSON.stringify(l)); }
+  if (!fs.existsSync(f)) { // hver person tegnes i sin egen prosess, noen om gangen
+    const { spawnSync } = require('child_process'), hvem = Object.keys(require('./byfolk.js').HVEM), del = n => f + '.' + n, en = "const fs=require('fs'),l=[];require(process.argv[1]).folk((n,u,x,y)=>l.push([n,u.b,u.h,Buffer.from(u.d).toString('base64'),x,y]),process.argv[2]);fs.writeFileSync(process.argv[3],JSON.stringify(l))";
+    const svar = spawnSync('xargs', ['-P', String(Math.max(1, os.cpus().length)), '-n', '3', process.execPath, '-e', en], { input: hvem.map(n => [path.join(__dirname, 'byfolk.js'), n, del(n)].map(q => `"${q}"`).join(' ')).join('\n'), stdio: ['pipe', 'inherit', 'inherit'] }); if (svar.status) throw Error('folkene ble ikke tegnet');
+    fs.writeFileSync(f, JSON.stringify(hvem.flatMap(n => { const l = JSON.parse(fs.readFileSync(del(n))); fs.unlinkSync(del(n)); return l; }))); }
   for (const [n, b, h, d, fx, fy] of JSON.parse(fs.readFileSync(f))) { const u = new Bilde(b, h); u.d.set(Buffer.from(d, 'base64')); legg(n, u, fx, fy); }
 }
 const bilde = (til, n, x, y, speil) => { const a = alle.get(n); if (!a) throw Error('mangler ' + n); let { u, fx } = a; if (speil) { u = require('./kunst.js').speil(u); fx = u.b - fx; } til.legg(u, x - fx, y - a.fy); };

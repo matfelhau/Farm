@@ -10,4 +10,4 @@ Liten prøve på et ranspill sett ovenfra: ett strøk, tre våpen, butikker og e
 
 Under Wine i skyen: start med `env -i HOME=$HOME PATH=$PATH`, ellers krasjer Wine selv.
 
-Styring: WASD gå, mus sikt og skyt, Shift huk, Space rull, E hold for å stjele/åpne/dra, F rop, R lad, H bandasje, Q gjem våpen, M kart, Esc meny.
+Styring: WASD gå, mus sikt og skyt, Shift huk, Space rull, E hold for å lete, rane, åpne og dra, F rop, R lad, H bandasje, Q gjem eller trekk våpen, M kart, Esc meny.

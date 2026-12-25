@@ -17,9 +17,9 @@ public:
 	// resultatet av siste tur
 	bool klarte = false; int utbytte = 0, bonus = 0; std::string nyttMaal, tapt; std::vector<Vare> tatt;
 private:
-	struct Felt { int id, x, y, b, h; bool paa; }; std::vector<Felt> felt; int mx = 0, my = 0; bool nede[20] = {}, venstre = false, trykk = false, rulla = false, rop = false, lad = false, band = false, hylster = false, taage = true; int velg = -1; double kx = 0, ky = 0, sluttT = 0, tips = 0; bool ny = true; int hint = 0;
+	struct Felt { int id, x, y, b, h; bool paa; }; std::vector<Felt> felt; int mx = 0, my = 0; bool nede[20] = {}, venstre = false, trykk = false, rulla = false, rop = false, lad = false, band = false, hylster = false, lukk = false, taAlt = false; int velg = -1, ta = -1, leggI = -1; double kx = 0, ky = 0, sluttT = 0, tips = 0; bool ny = true; int hint = 0;
 	std::vector<float> straaler; std::vector<uint8_t> romv; double romt[256] = {};
-	bool KnappPaa(int id, int x, int y, int b, int h, const std::string& s, bool paa = true, bool valgt = false); void TegnVerden(); void Taake(); void Person_(const Person& q); void Hud(); void Skilt(); void Panelet(); void Kartet(); void Tittel(); void Resultat(); void Pausen(); void Linje(int x, int y, const std::string& tast, const std::string& s);
+	bool KnappPaa(int id, int x, int y, int b, int h, const std::string& s, bool paa = true, bool valgt = false); void TegnVerden(); void Taake(); void Person_(const Person& q); void Hud(); void Skilt(); void Panelet(); void Kartet(); void Tittel(); void Resultat(); void Pausen(); void Lete(); void Linje(int x, int y, const std::string& tast, const std::string& s);
 	bool Over(int x, int y, int b, int h) const { return mx >= x && my >= y && mx < x + b && my < y + h; }
 };
 }

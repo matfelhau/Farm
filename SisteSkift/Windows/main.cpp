@@ -66,7 +66,7 @@ Tast Oversett(WPARAM k)
 	case 'W': case VK_UP: return Tast::Opp; case 'S': case VK_DOWN: return Tast::Ned; case 'A': case VK_LEFT: return Tast::Venstre; case 'D': case VK_RIGHT: return Tast::Hoyre; case VK_SHIFT: case VK_CONTROL: case 'C': return Tast::Huk; case VK_SPACE: return Tast::Rull; case 'E': return Tast::Bruk; case 'F': return Tast::Rop; case 'R': return Tast::Lad; case 'H': return Tast::Bandasje; case 'Q': return Tast::Hylster; case 'M': case VK_TAB: return Tast::Kart; case VK_ESCAPE: return Tast::Esc; case '1': return Tast::En; case '2': return Tast::To; case '3': return Tast::Tre; default: return Tast::Ingen;
 	}
 }
-bool Sikter() { return S->modus == Spill::Modus::Tur && !S->pause && !S->vedKart; }
+bool Sikter() { return S->modus == Spill::Modus::Tur && !S->pause && !S->vedKart && S->v.leter == Bruk::Ingen; }
 void Vis(HDC dc) { if (S->u.d.empty()) return; BITMAPINFO b = {}; b.bmiHeader.biSize = sizeof(BITMAPINFOHEADER); b.bmiHeader.biWidth = S->u.b; b.bmiHeader.biHeight = -S->u.h; b.bmiHeader.biPlanes = 1; b.bmiHeader.biBitCount = 32; b.bmiHeader.biCompression = BI_RGB; SetStretchBltMode(dc, COLORONCOLOR); StretchDIBits(dc, 0, 0, S->u.b * SKALERT, S->u.h * SKALERT, 0, 0, S->u.b, S->u.h, S->u.d.data(), &b, DIB_RGB_COLORS, SRCCOPY); }
 
 LRESULT CALLBACK Vindu(HWND v, UINT m, WPARAM w, LPARAM l)

@@ -156,10 +156,11 @@ function tegn(o, st = {}) {
   if (o.kappe) form(o_, K([[22, 34], [38, 34], [42, 46], [43, 60], [30, 62], [17, 60], [18, 46]]), T[o.kappe], { rund: 7, lys: -0.1, tekst: FOLD });
   const sving = st.gang === 1 ? 2.5 : st.gang === 2 ? -2.5 : 0, s = ([x, y], v, g = 0) => [v < 0 ? x - q : 60 - x + q, y + dyh + g];
   const A = barn ? [[24, 34], [21, 38], [20.5, 42]] : ARMER[o.armer || 'ned'].v, B = barn ? A : ARMER[o.armer2 || 'ned'].v, gaar = (q_, v, g) => q_.map((p, i) => { const [x, y] = s(p, v); return [x + g * i * 0.5, y - Math.abs(g) * i * 0.2]; });
+  if (st.armer) st.armer.bak.forEach(p => arm(o_, o, p));
   hals(o_, o); if (barn) { const t = T[o.topp], m = form(o_, K([[24, 33], [30, 31.6], [36, 33], [36.4, 40], [36, 46], [24, 46], [23.6, 40]]), t, { rund: 6, tekst: MONSTER[o.monster] }); if (o.plagg === 'overall') { const L = T[o.lag]; form(o_, P([[25, 37], [35, 37], [38, 47], [22, 47]]), L, { bare: m, rund: 4 }); [25, 34].forEach(x => { o_.strek([[x, 37], [x, 32]], L[3], m); o_.p(x, 37, F.messing[6]); }); } }
   else kropp(o_, o);
   const vis = st.arm ? null : gaar(B, 1, -sving), venstre = st.skvett ? speilet([[37.5, 37], [46, 34], [46, 25]]) : gaar(A, -1, sving);
-  if (!st.utenarm) { arm(o_, o, venstre); if (vis) arm(o_, o, vis); }
+  if (st.armer) st.armer.foran.forEach(p => arm(o_, o, p)); else if (!st.utenarm) { arm(o_, o, venstre); if (vis) arm(o_, o, vis); }
   ansikt(o_, o, st); (FORAN[o.har] || (() => 0))(o_, r, o);
   if (o.hatt) { HATT[o.hatt](o_, T[o.hattf || 'rod']); }
   if (o.hijab) { const f = T[o.hijab]; form(o_, K([[21.5, 17], [23, 11.5], [30, 9], [37, 11.5], [38.5, 17], [37.5, 24], [30, 30.6], [38, 33], [43, 26], [43, 14], [38, 6], [30, 3], [22, 6], [17, 14], [17, 26], [22, 33], [30, 30.6], [22.5, 24]]), f, { rund: 4, tekst: lokk }); form(o_, K([[20, 29], [25, 28.6], [30, 31], [35, 28.6], [40, 29], [40, 36], [34, 40], [27, 42], [21, 36]]), f, { rund: 5, tekst: (x, y) => Math.sin(x * 0.7 + y * 1.1) > 0.6 ? -0.16 : 0 }); o_.p(37, 32, F.messing[6]); o_.p(38, 32, F.messing[4]); }
@@ -176,6 +177,7 @@ function tegn(o, st = {}) {
   // sett sammen: sitter figuren, ligger beina over kroppen
   const u = ny(o.b || 60, H, () => 0), dx = (o.fx || 30) - 30, ned = barn ? 7 : 11, F_ = bein(o_);
   if (st.sitt) { over(F_, o_, 0, ned); lar(b_, o); for (let y = H - (barn ? 2 : 5); y < H; y++) for (let x = 0; x < 76; x++) F_.blott(x, y); over(F_, b_); }
+  else if (st.kropp) over(F_, o_);
   else if (o.kappe || o.bak === 'langt') { beina(b_, o, st); const ny_ = bein(o_); over(ny_, o_); over(ny_, b_); const kr = bein(o_); over(kr, o_); for (let y = 52; y < H; y++) for (let x = 0; x < 76; x++) kr.blott(x, y); over(F_, ny_); over(F_, kr); }
   else { beina(b_, o, st); over(F_, b_); over(F_, o_); }
   // skjørt og frakk henger over hoftene, så livet går i ett med dem

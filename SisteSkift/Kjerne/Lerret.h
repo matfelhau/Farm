@@ -20,9 +20,9 @@ public:
 	void P(int x, int y, uint32_t f) { if (x >= 0 && y >= 0 && x < b && y < h) d[static_cast<size_t>(y) * b + x] = f; }
 	void P(int x, int y, uint32_t f, float a) { if (x >= 0 && y >= 0 && x < b && y < h) { uint32_t& q = d[static_cast<size_t>(y) * b + x]; q = Bland(q, f, a); } }
 	void Flate(int x, int y, int bb, int hh, uint32_t f, float a = 1); void Ramme(int x, int y, int bb, int hh, uint32_t f); void Strek(double x0, double y0, double x1, double y1, uint32_t f, int tykk = 1, float a = 1); void Ring(double x, double y, double r, uint32_t f, float a = 1, double fra = 0, double til = 1, int tykk = 1); void Panel(int x, int y, int bb, int hh, uint32_t f = MORK, float a = 0.93f);
-	// fx, fy lander på x, y. maske skrives i m der figuren dekker. kutt fjerner rader fra beina, så figuren huker seg
-	void Tegn(const Figur& f, int x, int y, bool speil = false, uint8_t maske = 0, float dek = 1, int kutt = 0, uint32_t farge = 0, float fk = 0);
-	void Dreid(const Figur& f, double x, double y, double v, bool speil, uint8_t maske, float dek = 1);
+	// fx, fy lander på x, y. maske skrives i m der figuren dekker.
+	void Tegn(const Figur& f, int x, int y, bool speil = false, uint8_t maske = 0, float dek = 1, uint32_t farge = 0, float fk = 0);
+	void Dreid(const Figur& f, double x, double y, double v, bool speil, uint8_t maske, float dek = 1, bool vannrett = false, uint32_t farge = 0, float fk = 0); // vannrett: speiler bortover i stedet for opp ned
 	void Midt(const Figur& f, int x, int y, int skala = 1, float dek = 1); // for ikoner
 	int Tekst(const std::string& s, int x, int y, uint32_t f = KREM, double just = 0, int skala = 1, bool skygge = true, float a = 1); static int Bredde(const std::string& s, int skala = 1);
 };
