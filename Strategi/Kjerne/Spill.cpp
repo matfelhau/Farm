@@ -9,6 +9,7 @@ namespace
 {
 constexpr double SKALA[5] = {0.25, 0.5, 1.0, 2.0, 3.0}; // skjermpiksler per kartpiksel
 constexpr double TIMER[6] = {0, 5, 12, 28, 70, 160};   // timer i spillet per sekund
+const uint32_t PLANF[6] = {0xffe14d, 0x5ff2f0, 0xff7ad9, 0xb6ff5c, 0xffa04a, 0xc8a2ff};
 const char* FORESLAG[6] = {"NOR", "DEU", "BRA", "JPN", "EGY", "USA"}; const char* VANSKE[6] = {"Hard", "Medium", "Easy", "Medium", "Medium", "Easy"};
 }
 
@@ -21,8 +22,8 @@ bool Spill::Les(const std::string& verden, const std::vector<uint8_t> (&k)[3], c
 
 void Spill::Nytt(int land)
 {
-	v.Start(land, static_cast<unsigned>(tid * 1000) * 2654435761u + 17); modus = Modus::Spill; pause = true; fart = 3; meny = false; valgt.clear(); fokus = -1; meldinger.clear(); fanfarer.clear(); glimt.clear(); plass.clear(); const Provins& h = v.p[v.l[land].hovedstad]; Gaatil(h.x, h.y, 2); lyder.push_back(Lyd::Bygg);
-	Meld("Click a neighbouring country to declare war", GULL, 0);
+	v.Start(land, static_cast<unsigned>(tid * 1000) * 2654435761u + 17); modus = Modus::Spill; pause = true; fart = 3; meny = false; tegner = 0; valgt.clear(); fokus = -1; meldinger.clear(); fanfarer.clear(); glimt.clear(); plass.clear(); const Provins& h = v.p[v.l[land].hovedstad]; Gaatil(h.x, h.y, 2); lyder.push_back(Lyd::Bygg);
+	Meld("Click a neighbouring country to declare war", GULL, 0); Meld("Select divisions and press Z to draw a front line", GULL, 0);
 }
 
 // ------------------------------------------------ kamera
@@ -50,7 +51,7 @@ void Spill::Tikk(double dt)
 	if (zoom != gammel) { kx += (mx - u.b * 0.5) * (1 / gammel - 1 / zoom); ky += (my - u.h * 0.5) * (1 / gammel - 1 / zoom); } // punktet under musa står stille
 	if (!meny)
 	{
-		double fx = taster[1] - taster[0], fy = taster[3] - taster[2]; if (inne && !nede && !midt) { if (mx <= 1) fx = -1; if (mx >= u.b - 2) fx = 1; if (my <= 1) fy = -1; if (my >= u.h - 2) fy = 1; }
+		double fx = taster[1] - taster[0], fy = taster[3] - taster[2]; if (inne && (!nede || tegner) && !midt) { if (mx <= 1) fx = -1; if (mx >= u.b - 2) fx = 1; if (my <= 1) fy = -1; if (my >= u.h - 2) fy = 1; }
 		kx += fx * dt * 520 / zoom; ky += fy * dt * 520 / zoom;
 	}
 	kx -= v.B * std::floor(kx / v.B); const double halv = u.h * 0.5 / zoom; ky = halv * 2 >= v.H + 60 / zoom ? v.H * 0.5 : std::clamp(ky, halv - 30 / zoom, v.H - halv + 30 / zoom); if (zoom == zoommaal) { kx = std::round(kx * zoom) / zoom; ky = std::round(ky * zoom) / zoom; }
@@ -63,6 +64,7 @@ void Spill::Tikk(double dt)
 	if (v.endret) { v.endret = false; kartgammelt = true; kart.LagLite(v); } for (int a : v.nyEier) if (std::find(kart.koe.begin(), kart.koe.end(), a) == kart.koe.end()) kart.koe.push_back(a); v.nyEier.clear(); for (int i = 0; i < 3; ++i) kart.Navn(v);
 	for (Melding& m : meldinger) m.alder += dt; meldinger.erase(std::remove_if(meldinger.begin(), meldinger.end(), [](const Melding& m) { return m.alder > 7; }), meldinger.end());
 	if (!fanfarer.empty() && (fanfarer[0].alder += dt) > 3.6) fanfarer.erase(fanfarer.begin()); for (Brukket& g : glimt) g.alder += dt; glimt.erase(std::remove_if(glimt.begin(), glimt.end(), [](const Brukket& g) { return g.alder > 0.9; }), glimt.end());
+	if (nede && tegner) Strekpunkt(); if (valgt.empty() || modus != Modus::Spill) tegner = 0;
 	if (nede && !drar && std::abs(mx - nx) + std::abs(my - ny) > 5) drar = true; if (midt) { kx = dx - mx / zoom; ky = dy - my / zoom; }
 }
 
@@ -81,6 +83,8 @@ void Spill::Hendelser()
 	case Skjer::Fred: if (h.a == s || h.b == s) { fanfarer.push_back({"PEACE", "You keep what you hold", h.a == s ? h.b : h.a, 0, true}); lyder.push_back(Lyd::Seier); } break;
 	case Skjer::Maal: { fanfarer.push_back({"GOAL REACHED", "+" + std::to_string(h.b) + " equipment", s, 0, true}); lyder.push_back(Lyd::Seier); break; }
 	case Skjer::Tapt: lyder.push_back(Lyd::Tap); pause = true; fokus = -1; valgt.clear(); break;
+	case Skjer::PlanFerdig: fanfarer.push_back({"LINE REACHED", "Your troops hold the new front", h.a, 0, true}); lyder.push_back(Lyd::Seier); Meld("The attack on " + N(h.a) + " reached its line", GOD, h.prov, h.a); break;
+	case Skjer::PlanBort: Meld("The plan against " + N(h.a) + " is over", KREM, 0, h.a); break;
 	case Skjer::Fabrikk: lyder.push_back(Lyd::Bygg); break;
 	default: break;
 	}
@@ -91,8 +95,8 @@ void Spill::Hendelser()
 void Spill::Trykk(int k, bool ned)
 {
 	if (k == 2) { midt = ned && !meny; dx = kx + mx / zoom; dy = ky + my / zoom; return; }
-	if (ned) { if (const Knapp* q = Under()) { if (k == 0) Trykket(Knapp(*q)); return; } if (meny || OverFelt()) return; if (k == 0) { nede = true; drar = false; nx = mx; ny = my; } else if (modus == Modus::Spill) Ordren(); return; }
-	if (k != 0 || !nede) return; nede = false; if (!drar) { Klikk(); return; } drar = false; if (modus != Modus::Spill) return;
+	if (ned) { if (const Knapp* q = Under()) { if (k == 0) Trykket(Knapp(*q)); return; } if (meny || OverFelt()) return; if (tegner && k == 1) { tegner = 0; nede = false; strek.clear(); return; } if (k == 0) { nede = true; strek.clear(); drar = false; nx = mx; ny = my; } else if (modus == Modus::Spill) Ordren(); return; }
+	if (k != 0 || !nede) return; nede = false; if (tegner) { Strekpunkt(); drar = false; StrekFerdig(); return; } if (!drar) { Klikk(); return; } drar = false; if (modus != Modus::Spill) return;
 	if (!skift) valgt.clear(); const int x0 = std::min(mx, nx), x1 = std::max(mx, nx), y0 = std::min(my, ny), y1 = std::max(my, ny);
 	for (const Divisjon& q : v.d) if (q.land == v.spiller) { const auto i = plass.find(q.id); if (i == plass.end()) continue; int x, y; Skjerm(i->second.first, i->second.second, x, y); if (x >= x0 - 4 && x <= x1 + 4 && y >= y0 - 2 && y <= y1 + 12 && std::find(valgt.begin(), valgt.end(), q.id) == valgt.end()) valgt.push_back(q.id); }
 	if (!valgt.empty()) { fokus = -1; lyder.push_back(Lyd::Klikk); }
@@ -113,20 +117,21 @@ void Spill::Klikk()
 void Spill::Ordren()
 {
 	if (valgt.empty()) { Klag("Select divisions first"); return; } double X, Y; TilKart(mx, my, X, Y); const int i = kart.Provinsen(X, Y); if (i <= 0) return; if (!v.KanInn(v.spiller, i)) { fokus = v.p[i].kontroll; Klag("You are at peace with " + v.l[v.p[i].kontroll].navn); return; }
-	int ok = 0; for (int id : valgt) if (Divisjon* q = v.Finn(id)) { q->ordre = Ordre::Ingen; ok += v.Flytt(*q, i); } if (ok) lyder.push_back(Lyd::Ordre); else Klag("No way there");
+	int ok = 0; for (int id : valgt) if (Divisjon* q = v.Finn(id)) { q->ordre = Ordre::Ingen; ok += v.Flytt(*q, i); } if (ok) lyder.push_back(Lyd::Ordre); else Klag("No way there"); v.RyddPlaner();
 }
-void Spill::Gi(Ordre o) { for (int id : valgt) if (Divisjon* q = v.Finn(id)) { q->ordre = o; if (!q->trekker) { q->rute.clear(); q->frem = 0; } } lyder.push_back(Lyd::Ordre); if (o == Ordre::Angrip && !v.IKrig(v.spiller)) Meld("They will advance once you are at war", KREM, 0); }
+void Spill::Gi(Ordre o) { for (int id : valgt) if (Divisjon* q = v.Finn(id)) { q->ordre = o; q->plan = 0; if (!q->trekker) { q->rute.clear(); q->frem = 0; } } v.RyddPlaner(); lyder.push_back(Lyd::Ordre); if (o == Ordre::Angrip && !v.IKrig(v.spiller)) Meld("They will advance once you are at war", KREM, 0); }
 void Spill::Krigen(int a) { if (a < 0 || a == v.spiller || v.Krig(v.spiller, a)) return; v.Erklaer(v.spiller, a); fanfarer.push_back({"WAR", "You attack " + v.l[a].navn, a, 0, false}); lyder.push_back(Lyd::Krig); Hendelser(); }
 
 void Spill::Taste(Tast t, bool ned)
 {
 	switch (t) { case Tast::Venstre: taster[0] = ned; return; case Tast::Hoyre: taster[1] = ned; return; case Tast::Opp: taster[2] = ned; return; case Tast::Ned: taster[3] = ned; return; default: break; }
-	if (!ned) return; if (t == Tast::Esc) { if (meny) meny = false; else if (!valgt.empty() || fokus >= 0) { valgt.clear(); fokus = -1; } else meny = true; return; } if (meny) return;
+	if (!ned) return; if (t == Tast::Esc) { if (meny) meny = false; else if (tegner) { tegner = 0; nede = false; strek.clear(); } else if (!valgt.empty() || fokus >= 0) { valgt.clear(); fokus = -1; } else meny = true; return; } if (meny) return;
 	if (t == Tast::Pluss) { Zoom(1); return; } if (t == Tast::Minus) { Zoom(-1); return; } if (t == Tast::M) { lydPaa = !lydPaa; return; } if (modus != Modus::Spill || !v.l[v.spiller].lever) return;
 	const auto Gjor = [&](Knp k) { Trykket({0, 0, 0, 0, k, 0, true}); };
 	switch (t)
 	{
 	case Tast::Mellomrom: Gjor(Knp::Pause); break; case Tast::En: case Tast::To: case Tast::Tre: case Tast::Fire: case Tast::Fem: Trykket({0, 0, 0, 0, Knp::Fart, static_cast<int>(t) - static_cast<int>(Tast::En) + 1, true}); break;
+	case Tast::Z: Gjor(Knp::Frontlinje); break; case Tast::X: Gjor(Knp::Angrepslinje); break; case Tast::C: if (const int p = ValgtPlan()) Planstart(p); else Klag("Draw a front line first (Z)"); break;
 	case Tast::A: Gjor(Knp::Alle); break; case Tast::H: if (!valgt.empty()) Gi(Ordre::Hold); break; case Tast::G: if (!valgt.empty()) Gi(Ordre::Angrip); break; case Tast::Q: Gjor(Knp::Tren); break; case Tast::E: Gjor(Knp::Panser); break; case Tast::R: Gjor(Knp::Bygg); break; case Tast::F: Gjor(Knp::Hjem); break; default: break;
 	}
 }
@@ -141,15 +146,70 @@ void Spill::Trykket(const Knapp& k)
 	case Knp::Bygg: if (!v.Bygg(s)) { Klag("A factory costs " + std::to_string(static_cast<int>(PRIS_FAB)) + " equipment"); return; } Hendelser(); return;
 	case Knp::Krig: Krigen(k.nr); return; case Knp::Fred: if (!v.Fred(s, k.nr)) { Klag(v.l[k.nr].navn + " refuses. Take more land first"); return; } Hendelser(); return;
 	case Knp::Velg: fokus = k.nr; { const Provins& h = v.p[v.l[k.nr].hovedstad]; Gaatil(h.x, h.y + (modus == Modus::Velg ? 160 : 0), modus == Modus::Velg ? 1 : 2); } break;
+	case Knp::Frontlinje: Tegnemodus(1); return; case Knp::Angrepslinje: Tegnemodus(2); return; case Knp::Planstart: Planstart(k.nr); return; case Knp::Planbli: v.Bli(k.nr, valgt); lyder.push_back(Lyd::Ordre); return;
+	case Knp::Planvalg: valgt.clear(); for (const Divisjon& q : v.d) if (q.plan == k.nr) valgt.push_back(q.id); fokus = -1; tegner = 0; if (const Plan* q = v.FinnPlan(k.nr); q && !q->front.empty()) { const Provins& h = v.p[q->front[q->front.size() / 2]]; kx = h.x; ky = h.y; } break;
 	case Knp::Hold: Gi(Ordre::Hold); return; case Knp::Angrip: Gi(Ordre::Angrip); return; case Knp::Stans: Gi(Ordre::Ingen); return;
 	case Knp::Alle: valgt.clear(); for (const Divisjon& q : v.d) if (q.land == s) valgt.push_back(q.id); fokus = -1; break;
 	case Knp::Kort: if (kontroll) valgt.erase(std::remove(valgt.begin(), valgt.end(), k.nr), valgt.end()); else valgt.assign(1, k.nr); if (const Divisjon* q = v.Finn(k.nr)) { kx = v.p[q->prov].x; ky = v.p[q->prov].y; } break;
 	case Knp::Hjem: kx = v.p[a.hovedstad].x; ky = v.p[a.hovedstad].y; break;
 	case Knp::Start: Nytt(k.nr); return; case Knp::Fortsett: if (v.Last(lagret)) { modus = Modus::Spill; pause = true; meny = false; fokus = -1; valgt.clear(); plass.clear(); const Provins& h = v.p[v.l[v.spiller].hovedstad]; Gaatil(h.x, h.y, 2); } else { lagret.clear(); Klag("The saved game could not be read"); } break;
-	case Knp::Nytt: if (Spiller()) { vilLagre = true; lagret = v.Lagre(); } modus = Modus::Velg; meny = false; v.Start(0, 7); valgt.clear(); fokus = -1; plass.clear(); fanfarer.clear(); meldinger.clear(); Gaatil(2750, 1000, 0); break;
+	case Knp::Nytt: if (Spiller()) { vilLagre = true; lagret = v.Lagre(); } modus = Modus::Velg; meny = false; tegner = 0; v.Start(0, 7); valgt.clear(); fokus = -1; plass.clear(); fanfarer.clear(); meldinger.clear(); Gaatil(2750, 1000, 0); break;
 	case Knp::Lydknapp: lydPaa = !lydPaa; break; case Knp::Skjerm: vilSkjerm = true; break; case Knp::Avslutt: vilAvslutte = true; break;
 	}
 	lyder.push_back(Lyd::Klikk);
+}
+
+// ------------------------------------------------ kampplaner: spilleren tegner linjene med musa
+int Spill::ValgtPlan() const { for (int id : valgt) for (const Divisjon& q : v.d) if (q.id == id && q.plan) return q.plan; return 0; }
+int Spill::Planantall(int id) const { int n = 0; for (const Divisjon& q : v.d) n += q.plan == id; return n; }
+void Spill::Tegnemodus(int m) { if (valgt.empty()) { Klag("Select divisions first"); return; } tegner = tegner == m ? 0 : m; nede = false; strek.clear(); lyder.push_back(Lyd::Klikk); }
+void Spill::Strekpunkt() { double X, Y; TilKart(mx, my, X, Y); if (strek.empty() || std::hypot(strek.back().first - X, strek.back().second - Y) * zoom > 3) strek.push_back({X, Y}); }
+void Spill::Planstart(int id)
+{
+	const Plan* q = v.FinnPlan(id); if (!q) return; const int mot = q->mot; const bool ja = !q->aktiv; v.Sett(id, ja); lyder.push_back(Lyd::Ordre);
+	if (ja && !v.Krig(v.spiller, mot)) Meld("Ready. The attack starts when you are at war with " + v.l[mot].navn, GULL, 0, mot); else Meld(ja ? "Attacking " + v.l[mot].navn : "Attack stopped. Holding the front", KREM, 0, mot);
+}
+void Spill::StrekFerdig()
+{
+	const std::vector<std::pair<double, double>> s = std::move(strek); strek.clear(); if (s.empty()) return; const int hva = tegner, sp = v.spiller; double lengde = 0; std::vector<int> prov; std::vector<std::pair<double, double>> sted;
+	for (size_t i = 0; i < s.size(); ++i) { const double dx_ = i ? s[i].first - s[i - 1].first : 0, dy_ = i ? s[i].second - s[i - 1].second : 0, l = std::hypot(dx_, dy_); lengde += l; const int n = std::max(1, static_cast<int>(l / 3)); for (int k = 1; k <= n; ++k) { const double X = s[i].first - dx_ * (1 - static_cast<double>(k) / n), Y = s[i].second - dy_ * (1 - static_cast<double>(k) / n); const int q = kart.Provinsen(X, Y); if (q > 0 && q <= v.landprov && (prov.empty() || prov.back() != q)) { prov.push_back(q); sted.push_back({X, Y}); } } }
+	if (prov.empty()) { Klag(hva == 1 ? "Draw along your own border" : "Draw the line on enemy land"); return; }
+	const auto Nar = [&](int q, double X, double Y) { double d = v.p[q].x - X; d -= v.B * std::floor(d / v.B + 0.5); return std::hypot(d, v.p[q].y - Y); }; std::map<int, double> stemmer; // hvilket land linjen ligger mot
+	for (size_t i = 0; i < prov.size(); ++i) { const int k = v.p[prov[i]].kontroll; if (!v.Venn(sp, k)) { stemmer[k] += 1; continue; } if (hva == 2) continue; int best = 0; double b = 1e9; for (int m : v.p[prov[i]].nabo) if (!v.p[m].hav && !v.Venn(sp, v.p[m].kontroll)) if (const double d = Nar(m, sted[i].first, sted[i].second); d < b) { b = d; best = m; } if (best) stemmer[v.p[best].kontroll] += 0.6; }
+	int plan = ValgtPlan(), mot = -1; double b = 0; for (const auto& [k, n] : stemmer) if (n > b) { b = n; mot = k; } if (hva == 2 && plan && stemmer.count(v.FinnPlan(plan)->mot)) mot = v.FinnPlan(plan)->mot; if (mot < 0) { Klag(hva == 1 ? "Draw along your own border" : "Draw the line on enemy land"); return; }
+	if (hva == 1)
+	{
+		const std::vector<int> g = v.Grense(mot); std::vector<int> front; if (lengde * zoom > 10) for (size_t i = 0; i < prov.size(); ++i) { int best = 0; double n = 1e9; if (std::find(g.begin(), g.end(), prov[i]) != g.end()) best = prov[i]; else for (int m : v.p[prov[i]].nabo) if (std::find(g.begin(), g.end(), m) != g.end()) if (const double d = Nar(m, sted[i].first, sted[i].second); d < n) { n = d; best = m; } if (best && std::find(front.begin(), front.end(), best) == front.end()) front.push_back(best); }
+		if (front.size() == g.size()) front.clear(); if (!v.LagPlan(valgt, mot, front)) { Klag("You have no land border with " + v.l[mot].navn); return; } Meld("Front line against " + v.l[mot].navn + ". Now draw an attack line (X)", GOD, 0, mot);
+	}
+	else
+	{
+		if (!plan || v.FinnPlan(plan)->mot != mot) plan = v.LagPlan(valgt, mot, {}); if (!plan) { Klag("You have no land border with " + v.l[mot].navn); return; }
+		std::vector<std::pair<int, int>> t; for (size_t i = 0; i < s.size(); ++i) if (t.empty() || i + 1 == s.size() || std::hypot(t.back().first - s[i].first, t.back().second - s[i].second) > 6) t.push_back({static_cast<int>(std::lround(s[i].first)), static_cast<int>(std::lround(s[i].second))});
+		if (!v.Angrepslinje(plan, prov, t)) { Klag("The line cannot be reached over land"); return; } Meld(v.FinnPlan(plan)->aktiv ? "New attack line drawn" : "Attack line drawn. Start the plan with C", GOD, 0, mot);
+	}
+	lyder.push_back(Lyd::Ordre); tegner = 0;
+}
+Planlag Spill::Lag() const
+{
+	Planlag a; a.prov.assign(v.p.size(), 0); a.omraade.assign(v.p.size(), 0); a.farge.push_back(0); a.mot.emplace_back(); const int valgtplan = ValgtPlan();
+	for (const Plan& q : v.planer) { if (a.farge.size() > 250) break; const auto nr = static_cast<uint8_t>(a.farge.size()); a.farge.push_back(PLANF[(q.id - 1) % 6]); std::vector<char> m(v.l.size(), 0); for (size_t k = 0; k < m.size(); ++k) m[k] = static_cast<int>(k) == q.mot || (v.Krig(v.spiller, q.mot) && v.Krig(v.spiller, static_cast<int>(k)) && v.Venn(q.mot, static_cast<int>(k))); a.mot.push_back(m); for (int n : q.front) if (!a.prov[n] || q.id == valgtplan) a.prov[n] = nr; for (int n : q.omraade) if (!v.Venn(v.spiller, v.p[n].kontroll)) a.omraade[n] = nr; }
+	return a;
+}
+void Spill::Linje(const std::vector<std::pair<double, double>>& s, uint32_t f, bool stiplet)
+{
+	for (int lag = 0; lag < 2; ++lag) { double gaatt = 0; for (size_t i = 1; i < s.size(); ++i) { int x0, y0, x1, y1; Skjerm(s[i - 1].first, s[i - 1].second, x0, y0); Skjerm(s[i].first, s[i].second, x1, y1); const int n = std::max({std::abs(x1 - x0), std::abs(y1 - y0), 1}); if (n > u.b) continue; for (int k = 0; k <= n; ++k) { gaatt += std::hypot(x1 - x0, y1 - y0) / n; if (stiplet && std::fmod(gaatt, 12) > 8) continue; const int x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n; if (lag) u.Flate(x - 1, y - 1, 3, 3, f); else u.Flate(x - 2, y - 2, 5, 5, BLEKK); } } }
+}
+void Spill::TegnPlaner()
+{
+	for (const Plan& q : v.planer)
+	{
+		if (q.strek.empty() || q.front.empty()) continue; const uint32_t f = PLANF[(q.id - 1) % 6]; const std::vector<std::pair<double, double>> s(q.strek.begin(), q.strek.end()); Linje(s, f, true); const auto m = s[s.size() / 2]; int fra = q.front[0]; double b = 1e9; for (int n : q.front) { double d = v.p[n].x - m.first; d -= v.B * std::floor(d / v.B + 0.5); d = std::hypot(d, v.p[n].y - m.second); if (d < b) { b = d; fra = n; } }
+		// en stor pil fra fronten til linjen
+		int x0, y0, x1, y1; Skjerm(v.p[fra].x, v.p[fra].y, x0, y0); Skjerm(m.first, m.second, x1, y1); const double l = std::hypot(x1 - x0, y1 - y0); if (l < 16 || l > u.b * 2) continue; const double ex = (x1 - x0) / l, ey = (y1 - y0) / l; const bool gaar = q.aktiv && v.Krig(v.spiller, q.mot);
+		for (int lag = 0; lag < 2; ++lag) for (int k = 4; k < static_cast<int>(l) - 3; ++k) { const double igjen = l - 3 - k; double br = igjen < 11 ? igjen * 0.75 : 2 + 1.5 * k / l; if (!lag) br += 1.5; if (lag && gaar && std::fmod(k - tid * 26 + 100000, 14) < 4) continue; for (double t = -br; t <= br; t += 0.5) u.P(static_cast<int>(std::lround(x0 + ex * k - ey * t)), static_cast<int>(std::lround(y0 + ey * k + ex * t)), lag ? f : BLEKK, 0.9f); }
+	}
+	if (tegner && strek.size() > 1) Linje(strek, tegner == 1 ? 0xffffff : GULL, tegner == 2);
 }
 
 // ------------------------------------------------ tegning
@@ -165,10 +225,11 @@ void Spill::Tegn()
 {
 	knapper.clear(); felter.clear(); hint.clear(); double X, Y; TilKart(mx, my, X, Y); const int over = kart.Provinsen(X, Y);
 	const int lyst = modus == Modus::Velg ? fokus : fokus >= 0 && fokus != v.spiller ? fokus : -1; const bool puls = lyst >= 0; const int ov = over <= v.landprov && !midt && !drar ? over : 0;
-	if (kartgammelt || puls || bland != lyst || bkx != kx || bky != ky || bz != zoom || bover != ov || bilde.b != u.b || bilde.h != u.h) { bilde.Maal(u.b, u.h); kart.Tegn(bilde, v, kx, ky, zoom, ov, lyst, tid); bkx = kx; bky = ky; bz = zoom; bover = ov; bland = lyst; kartgammelt = false; }
-	u.d = bilde.d; TegnByer(); kart.TegnNavn(u, v, kx, ky, zoom); if (modus == Modus::Spill) { TegnPiler(); TegnEnheter(); }
-	if (nede && drar && modus == Modus::Spill) { const int x0 = std::min(mx, nx), y0 = std::min(my, ny); u.Flate(x0, y0, std::abs(mx - nx), std::abs(my - ny), GULL, 0.15f); u.Ramme(x0, y0, std::abs(mx - nx) + 1, std::abs(my - ny) + 1, GULL); }
-	if (modus == Modus::Velg) TegnVelg(); else { TegnToppen(); TegnMaal(); TegnLite(); if (!valgt.empty()) TegnValgte(); else if (fokus >= 0) TegnLand(); TegnMeldinger(); }
+	if (kartgammelt || puls || bland != lyst || bkx != kx || bky != ky || bz != zoom || bover != ov || bilde.b != u.b || bilde.h != u.h) { bilde.Maal(u.b, u.h); kart.Tegn(bilde, v, kx, ky, zoom, ov, lyst, tid, Lag()); bkx = kx; bky = ky; bz = zoom; bover = ov; bland = lyst; kartgammelt = false; }
+	u.d = bilde.d; TegnByer(); kart.TegnNavn(u, v, kx, ky, zoom); if (modus == Modus::Spill) { TegnPlaner(); TegnPiler(); TegnEnheter(); }
+	if (nede && drar && !tegner && modus == Modus::Spill) { const int x0 = std::min(mx, nx), y0 = std::min(my, ny); u.Flate(x0, y0, std::abs(mx - nx), std::abs(my - ny), GULL, 0.15f); u.Ramme(x0, y0, std::abs(mx - nx) + 1, std::abs(my - ny) + 1, GULL); }
+	if (modus == Modus::Velg) TegnVelg(); else { TegnToppen(); TegnMaal(); TegnLite(); if (!valgt.empty()) TegnValgte(); else if (fokus >= 0) TegnLand(); TegnMeldinger();
+		if (tegner) { const std::string a = tegner == 1 ? "Drag along your border to draw the front line" : "Drag across enemy land to draw the line to reach", c = tegner == 1 ? "One click takes the whole border.  Esc: cancel" : "Your troops will advance up to it.  Esc: cancel"; const int b = std::max(Lerret::Bredde(a), Lerret::Bredde(c)) + 24; u.Panel(u.b / 2 - b / 2, 34, b, 34, GULL, 0.97f); u.Tekst(a, u.b / 2, 42, MORK, 0.5, 1, false); u.Tekst(c, u.b / 2, 55, 0x6b3a14, 0.5, 1, false); } }
 	if (meny || (modus == Modus::Spill && !v.l[v.spiller].lever)) { knapper.clear(); TegnMeny(); }
 	if (hint.empty() && !meny && over > 0 && over <= v.landprov && !OverFelt()) { const Provins& p = v.p[over]; static const char* T[5] = {"Plains", "Forest", "Mountains", "Desert", "Snow"}; hint = (p.by.empty() ? p.navn : p.by + ", " + p.navn) + "\n" + v.l[p.kontroll].navn + "  -  " + T[p.terreng] + (p.kontroll != p.eier ? "\nTaken from " + v.l[p.eier].navn : ""); } else if (hint.empty()) hinttid = 0;
 	TegnHint();
@@ -211,13 +272,13 @@ void Spill::TegnPiler()
 void Spill::TegnEnheter()
 {
 	// samler divisjoner fra samme land i samme provins til én figur
-	struct Stabel { int land = 0, prov = 0, antall = 0, valgt = 0; bool panser = false, gaar = false, hav = false, kamp = false, avsk = false, auto_ = false; double x = 0, y = 0; float org = 0, styrke = 0; bool speil = false; std::vector<int> id; }; std::vector<Stabel> s; std::map<std::pair<int, int>, size_t> nr; plass.clear(); std::vector<int> antProv(v.p.size(), 0);
+	struct Stabel { int land = 0, prov = 0, antall = 0, valgt = 0; bool panser = false, gaar = false, hav = false, kamp = false, avsk = false, auto_ = false; double x = 0, y = 0; float org = 0, styrke = 0; bool speil = false; int plan = 0; std::vector<int> id; }; std::vector<Stabel> s; std::map<std::pair<int, int>, size_t> nr; plass.clear(); std::vector<int> antProv(v.p.size(), 0);
 	for (const Divisjon& q : v.d)
 	{
 		if (zoom < 1.8 && q.land != v.spiller && !v.Krig(q.land, v.spiller) && !v.Venn(q.land, v.spiller) && q.land != fokus) continue; const Provins& p = v.p[q.prov]; double x = p.x, y = p.y; if (!q.rute.empty() && q.frem > 0) { const Provins& m = v.p[q.rute[0]]; double d = m.x - x; d -= v.B * std::floor(d / v.B + 0.5); x += d * q.frem * 0.9; y += (m.y - y) * q.frem * 0.9; }
 		if (q.land == v.spiller) plass[q.id] = {x, y}; int sx, sy; Skjerm(x, y, sx, sy); if (sx < -20 || sy < -10 || sx > u.b + 20 || sy > u.h + 24) { if (q.land == v.spiller) plass.erase(q.id); continue; }
 		const int neste = q.rute.empty() ? 0 : q.rute[0]; const auto key = std::make_pair(q.land * 4096 + q.prov, neste * 2 + (q.frem > 0)); auto i = nr.find(key); if (i == nr.end()) { i = nr.emplace(key, s.size()).first; Stabel n; n.land = q.land; n.prov = q.prov; n.x = x; n.y = y; n.hav = p.hav; if (neste) { double d = v.p[neste].x - x; d -= v.B * std::floor(d / v.B + 0.5); n.speil = d < 0; } s.push_back(n); }
-		Stabel& t = s[i->second]; ++t.antall; t.panser |= q.panser; t.gaar |= q.frem > 0; t.kamp |= q.kamp; t.avsk |= q.avskaaret; t.auto_ |= q.ordre != Ordre::Ingen; t.org += q.org; t.styrke += q.styrke; t.id.push_back(q.id); if (std::find(valgt.begin(), valgt.end(), q.id) != valgt.end()) ++t.valgt;
+		Stabel& t = s[i->second]; ++t.antall; t.panser |= q.panser; t.gaar |= q.frem > 0; t.kamp |= q.kamp; t.avsk |= q.avskaaret; t.auto_ |= q.ordre != Ordre::Ingen; t.plan = std::max(t.plan, q.plan); t.org += q.org; t.styrke += q.styrke; t.id.push_back(q.id); if (std::find(valgt.begin(), valgt.end(), q.id) != valgt.end()) ++t.valgt;
 	}
 	std::sort(s.begin(), s.end(), [](const Stabel& a, const Stabel& b) { return a.y < b.y; });
 	for (const Stabel& t : s)
@@ -230,7 +291,7 @@ void Spill::TegnEnheter()
 		if (t.kamp && !pause) { const int k = static_cast<int>(tid * 7 + t.x) % 9; if (k < 3) u.Figur_(static_cast<Fig>(static_cast<int>(Fig::Roeyk0) + k), x + (t.speil ? -12 : 12), y + 3); }
 		// skilt over hodet: antall, styrke og kampvilje
 		const std::string n = std::to_string(t.antall); const int b = std::max(18, 14 + Lerret::Bredde(n)), px = x - b / 2, py = y - 20; u.Flate(px - 1, py - 1, b + 2, 14, BLEKK); u.Flate(px, py, b, 12, kant); u.Flate(px + 1, py + 1, b - 2, 10, 0x1b2340); u.Flate(px + 2, py + 2, 7, 5, f); u.Tekst(n, px + b - 3 - Lerret::Bredde(n), py + 1, 0xffffff, 0, 1, false); Maaler(px + 2, py + 8, b - 4, t.org / t.antall / 100, t.avsk ? VOND : GRONN, 1); Maaler(px + 2, py + 9, b - 4, t.styrke / t.antall, GULL, 1);
-		if (t.avsk) u.Figur_(Fig::Hodeskalle, px + b + 5, py + 9); else if (min && t.auto_) u.Flate(px + b - 1, py - 2, 4, 4, 0x7cd4f4);
+		if (t.avsk) u.Figur_(Fig::Hodeskalle, px + b + 5, py + 9); else if (min && t.plan) { u.Flate(px + b - 3, py - 4, 7, 7, BLEKK); u.Flate(px + b - 2, py - 3, 5, 5, PLANF[(t.plan - 1) % 6]); } else if (min && t.auto_) u.Flate(px + b - 1, py - 2, 4, 4, 0x7cd4f4);
 	}
 	for (const Slag& q : v.slag)
 	{
@@ -260,6 +321,13 @@ void Spill::TegnMaal()
 	{
 		int tatt = 0, alt = 0; for (int i = 1; i <= v.landprov; ++i) if (v.p[i].eier == a) { ++alt; tatt += v.p[i].kontroll == v.spiller || v.Venn(v.p[i].kontroll, v.spiller); } if (Boks(x + 28, Y, b - 28, 22, Knp::Velg, a, true, false, 0x5a2438)) hint = "At war with " + v.l[a].navn + "\nTake the capital and half the country to win"; Flagget(a, x + 34, Y + 4); u.Tekst(v.l[a].navn, x + 60, Y + 5); Maaler(x + 60, Y + 16, b - 70, alt ? tatt / (alt * 0.6) : 0, GRONN, 2); Y += 25;
 	}
+	for (const Plan& q : v.planer)
+	{
+		if (Y > u.h - 134) break; const uint32_t f = PLANF[(q.id - 1) % 6]; const bool krig = v.Krig(v.spiller, q.mot), alle = std::all_of(valgt.begin(), valgt.end(), [&](int id) { const Divisjon* a = v.Finn(id); return a && a->plan == q.id; }), min = !valgt.empty() && alle; const int X = x + 28, B = b - 28;
+		if (Boks(X, Y, B - 26, 28, Knp::Planvalg, q.id, true, false, min ? 0x46598c : PANEL)) hint = "Battle plan against " + v.l[q.mot].navn + "\nClick to select its divisions"; u.Flate(X + 5, Y + 6, 5, 16, f); const std::string n = std::to_string(Planantall(q.id)); u.Tekst(v.l[q.mot].navn, X + 15, Y + 6); u.Tekst(n, X + B - 32, Y + 6, KREM, 1); u.Tekst(q.aktiv ? krig ? "Attacking" : "Waiting for war" : "Holding", X + 15, Y + 17, q.aktiv ? krig ? VOND : GULL : SVAK);
+		if (Boks(X + B - 24, Y, 24, 28, Knp::Planstart, q.id, true, false, q.aktiv ? 0x9a3038 : 0x2c6a4c)) hint = q.aktiv ? "Stop the attack and hold (C)" : "Start the attack (C)"; u.Figur_(q.aktiv ? Fig::Pause : Fig::Spill, X + B - 12, Y + 18);
+		if (!valgt.empty() && !alle) { if (Boks(X - 24, Y, 22, 28, Knp::Planbli, q.id, true, false, 0x2c6a4c)) hint = "Add the selected divisions to this plan"; u.Tekst("+", X - 13, Y + 11, KREM, 0.5); } Y += 32;
+	}
 }
 
 void Spill::TegnLand()
@@ -279,12 +347,15 @@ void Spill::TegnLand()
 
 void Spill::TegnValgte()
 {
-	const int n = static_cast<int>(valgt.size()), kol = std::min(n, std::max(3, std::min(9, (u.b - 200) / 52))), rader = std::min(2, (n + kol - 1) / kol), b = std::max(268, kol * 50 + 14), h = 48 + rader * 40, x = 8, y = u.h - h - 8; Felt_(x, y, b, h);
-	u.Tekst(n == 1 ? "1 division" : std::to_string(n) + " divisions", x + 10, y + 9, GULL); int hold = 0, ang = 0; for (int id : valgt) { const Divisjon* q = v.Finn(id); hold += q->ordre == Ordre::Hold; ang += q->ordre == Ordre::Angrip; } u.Tekst(ang == n ? "Advancing on their own" : hold == n ? "Holding the front" : "Right-click a province to move", x + 84, y + 9, SVAK);
-	const int bb = (b - 28) / 3; if (Boks(x + 8, y + 22, bb, 20, Knp::Angrip, 0, true, ang == n, 0x9a3038)) hint = "Advance (G): they find weak spots and attack by themselves"; u.Tekst("Advance", x + 8 + bb / 2, y + 28, ang == n ? MORK : KREM, 0.5, 1, false); if (Boks(x + 14 + bb, y + 22, bb, 20, Knp::Hold, 0, true, hold == n)) hint = "Hold (H): they spread out along the front and defend"; u.Tekst("Hold front", x + 14 + bb + bb / 2, y + 28, hold == n ? MORK : KREM, 0.5, 1, false); if (Boks(x + 20 + bb * 2, y + 22, bb, 20, Knp::Stans, 0)) hint = "Stop and wait for your orders"; u.Tekst("Stop", x + 20 + bb * 2 + bb / 2, y + 28, KREM, 0.5, 1, false);
+	const int n = static_cast<int>(valgt.size()), kol = std::min(n, std::max(3, std::min(9, (u.b - 200) / 52))), rader = std::min(2, (n + kol - 1) / kol), b = std::max(268, kol * 50 + 14), h = 72 + rader * 40, x = 8, y = u.h - h - 8; Felt_(x, y, b, h);
+	u.Tekst(n == 1 ? "1 division" : std::to_string(n) + " divisions", x + 10, y + 9, GULL); int hold = 0, ang = 0; for (int id : valgt) { const Divisjon* q = v.Finn(id); hold += q->ordre == Ordre::Hold; ang += q->ordre == Ordre::Angrip; } const Plan* plan = v.FinnPlan(ValgtPlan()); if (plan) for (int id : valgt) if (v.Finn(id)->plan != plan->id) { plan = nullptr; break; }
+	u.Tekst(plan ? plan->aktiv ? v.Krig(v.spiller, plan->mot) ? "Attacking " + v.l[plan->mot].navn : "Ready, waiting for war" : "Front line: " + v.l[plan->mot].navn : ang == n ? "Advancing on their own" : hold == n ? "Holding the front" : "Right-click a province to move", x + 84, y + 9, SVAK);
+	const int bb = (b - 28) / 3; if (Boks(x + 8, y + 22, bb, 20, Knp::Angrip, 0, true, ang == n, 0x9a3038)) hint = "Advance (G): they find weak spots and attack by themselves"; u.Tekst("Advance", x + 8 + bb / 2, y + 28, ang == n ? MORK : KREM, 0.5, 1, false); if (Boks(x + 14 + bb, y + 22, bb, 20, Knp::Hold, 0, true, hold == n)) hint = "Hold (H): they spread out along the front and defend"; u.Tekst("Hold front", x + 14 + bb + bb / 2, y + 28, hold == n ? MORK : KREM, 0.5, 1, false); if (Boks(x + 20 + bb * 2, y + 22, bb, 20, Knp::Stans, 0)) hint = "Stop, leave the battle plan and wait for your orders"; u.Tekst("Stop", x + 20 + bb * 2 + bb / 2, y + 28, KREM, 0.5, 1, false);
+	if (Boks(x + 8, y + 46, bb, 20, Knp::Frontlinje, 0, true, tegner == 1)) hint = "Draw a front line along a border (Z). Works in peace too"; u.Tekst("Front line", x + 8 + bb / 2, y + 52, tegner == 1 ? MORK : KREM, 0.5, 1, false); if (Boks(x + 14 + bb, y + 46, bb, 20, Knp::Angrepslinje, 0, true, tegner == 2)) hint = "Draw the line they should reach (X)"; u.Tekst("Attack line", x + 14 + bb + bb / 2, y + 52, tegner == 2 ? MORK : KREM, 0.5, 1, false);
+	{ const bool gaar = plan && plan->aktiv; if (Boks(x + 20 + bb * 2, y + 46, bb, 20, Knp::Planstart, plan ? plan->id : 0, plan != nullptr, false, gaar ? 0x9a3038 : 0x2c6a4c)) hint = plan ? gaar ? "Stop the attack and hold (C)" : "Start the attack (C). In peace it waits for the war" : "Draw a front line first (Z)"; u.Tekst(gaar ? "Stop plan" : "Start plan", x + 20 + bb * 2 + bb / 2, y + 52, plan ? KREM : SVAK, 0.5, 1, false); }
 	for (int i = 0; i < std::min(n, kol * 2); ++i)
 	{
-		const Divisjon& q = *v.Finn(valgt[static_cast<size_t>(i)]); const int X = x + 8 + (i % kol) * 50, Y = y + 46 + (i / kol) * 40; if (i == kol * 2 - 1 && n > kol * 2) { u.Tekst("+" + std::to_string(n - i), X + 23, Y + 14, KREM, 0.5); break; } if (Boks(X, Y, 46, 36, Knp::Kort, q.id, true, false, q.kamp ? 0x5a2438 : PANEL)) hint = std::string(q.panser ? "Tank division" : "Infantry division") + (q.avskaaret ? "\nCut off! No supplies" : q.trekker ? "\nRetreating" : q.kamp ? "\nIn battle" : "") + "\nGreen: will to fight. Yellow: strength";
+		const Divisjon& q = *v.Finn(valgt[static_cast<size_t>(i)]); const int X = x + 8 + (i % kol) * 50, Y = y + 70 + (i / kol) * 40; if (i == kol * 2 - 1 && n > kol * 2) { u.Tekst("+" + std::to_string(n - i), X + 23, Y + 14, KREM, 0.5); break; } if (Boks(X, Y, 46, 36, Knp::Kort, q.id, true, false, q.kamp ? 0x5a2438 : PANEL)) hint = std::string(q.panser ? "Tank division" : "Infantry division") + (q.avskaaret ? "\nCut off! No supplies" : q.trekker ? "\nRetreating" : q.kamp ? "\nIn battle" : "") + "\nGreen: will to fight. Yellow: strength";
 		u.Figur_(v.p[q.prov].hav ? Fig::Skip : q.panser ? Fig::Panser : Fig::Soldat, X + 23, Y + (q.panser ? 23 : 25), Farge(q.land)); Maaler(X + 5, Y + 27, 36, q.org / 100, q.avskaaret ? VOND : GRONN, 2); Maaler(X + 5, Y + 31, 36, q.styrke, GULL, 2); if (q.avskaaret) u.Figur_(Fig::Hodeskalle, X + 39, Y + 13);
 	}
 }
@@ -317,6 +388,6 @@ void Spill::TegnMeny()
 {
 	u.Flate(0, 0, u.b, u.h, 0x0a0a1e, 0.55f); const bool tapt = modus == Modus::Spill && !v.l[v.spiller].lever; const int b = 236, h = tapt ? 130 : 232, x = u.b / 2 - b / 2, y = u.h / 2 - h / 2; Felt_(x, y, b, h); int Y = y + 40; const auto Linje = [&](const std::string& t, Knp k, uint32_t f = PANEL) { Boks(x + 18, Y, b - 36, 22, k, 0, true, false, f); u.Tekst(t, x + b / 2, Y + 7, KREM, 0.5); Y += 26; };
 	u.Tekst(tapt ? "YOUR COUNTRY HAS FALLEN" : "THE LONG FRONT", x + b / 2, y + 16, tapt ? VOND : GULL, 0.5, tapt ? 1 : 2); if (tapt) { Linje("Choose a new country", Knp::Nytt, 0x2c6a4c); Linje("Quit", Knp::Avslutt); return; }
-	Linje(modus == Modus::Spill ? "Resume" : "Back", Knp::Videre, 0x2c6a4c); if (modus == Modus::Spill) Linje("Choose a new country", Knp::Nytt); Linje(lydPaa ? "Sound: on" : "Sound: off", Knp::Lydknapp); Linje("Full screen or window (F11)", Knp::Skjerm); Linje(modus == Modus::Spill ? "Save and quit" : "Quit", Knp::Avslutt); u.Tekst("Left-click: select    Right-click: move", x + b / 2, y + h - 48, SVAK, 0.5); u.Tekst("Drag: select many    Wheel: zoom", x + b / 2, y + h - 34, SVAK, 0.5); u.Tekst("Arrows or screen edge: look around", x + b / 2, y + h - 20, SVAK, 0.5);
+	Linje(modus == Modus::Spill ? "Resume" : "Back", Knp::Videre, 0x2c6a4c); if (modus == Modus::Spill) Linje("Choose a new country", Knp::Nytt); Linje(lydPaa ? "Sound: on" : "Sound: off", Knp::Lydknapp); Linje("Full screen or window (F11)", Knp::Skjerm); Linje(modus == Modus::Spill ? "Save and quit" : "Quit", Knp::Avslutt); u.Tekst("Left-click: select    Right-click: move", x + b / 2, y + h - 48, SVAK, 0.5); u.Tekst("Drag: select many    Z, X, C: battle plan", x + b / 2, y + h - 34, SVAK, 0.5); u.Tekst("Arrows or screen edge: look around", x + b / 2, y + h - 20, SVAK, 0.5);
 }
 }

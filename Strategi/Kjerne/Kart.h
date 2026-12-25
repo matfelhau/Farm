@@ -5,6 +5,9 @@
 
 namespace front
 {
+/** Kampplanene slik kartet skal vise dem. prov og omraade har plannummeret for hver provins, 0 er ingen. */
+struct Planlag { std::vector<uint8_t> prov, omraade; std::vector<uint32_t> farge; std::vector<std::vector<char>> mot; };
+
 class Kart
 {
 public:
@@ -12,7 +15,7 @@ public:
 	void Farger(const Verden& v);
 	void Navn(const Verden& v);        // legger ett landnavn på nytt per kall
 	/** Midt er i kartets egne mål (nivå 2). skala er skjermpiksler per piksel på nivå 2. */
-	void Tegn(Lerret& u, const Verden& v, double mx, double my, double skala, int over, int valgtland, double tid);
+	void Tegn(Lerret& u, const Verden& v, double mx, double my, double skala, int over, int valgtland, double tid, const Planlag& planer);
 	void TegnNavn(Lerret& u, const Verden& v, double mx, double my, double skala) const;
 	int Provinsen(double x, double y) const; // også havsoner
 	const std::vector<uint32_t>& Lite() const { return lite; } // 160 x 80

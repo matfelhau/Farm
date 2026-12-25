@@ -14,8 +14,8 @@ bool Verden::Les(const std::string& tekst)
 	{
 		std::istringstream q(linje); char t = 0; q >> t;
 		if (t == 'K') { q >> B >> H >> land >> alle >> nl; landprov = land; }
-		else if (t == 'L') { Land a; double f; q >> a.merke >> f >> a.hovedstad >> a.bnp >> a.folk; a.farge = static_cast<uint32_t>(f); std::getline(q >> std::ws, a.navn); l.push_back(a); }
-		else if (t == 'P') { Provins a; q >> a.eier >> a.x >> a.y >> a.terreng >> a.verdi >> a.byx >> a.byy; std::string n; std::getline(q >> std::ws, n); const size_t k = n.find('|'); if (k == std::string::npos) return false; a.navn = n.substr(0, k); a.by = n.substr(k + 1); a.kontroll = a.eier; p.push_back(a); ++np; }
+		else if (t == 'L') { Land a; double f; q >> a.merke >> f >> a.hovedstad >> a.bnp >> a.folk; a.farge = static_cast<uint32_t>(f); a.hjem = a.hovedstad; std::getline(q >> std::ws, a.navn); l.push_back(a); }
+		else if (t == 'P') { Provins a; q >> a.eier >> a.x >> a.y >> a.terreng >> a.verdi >> a.byx >> a.byy; std::string n; std::getline(q >> std::ws, n); const size_t k = n.find('|'); if (k == std::string::npos) return false; a.navn = n.substr(0, k); a.by = n.substr(k + 1); a.hjem = a.kontroll = a.eier; p.push_back(a); ++np; }
 		else if (t == 'S') { Provins a; a.hav = true; a.eier = a.kontroll = -1; q >> a.x >> a.y; p.push_back(a); }
 		else if (t == 'N') { int a, b; q >> a; while (q >> b) { p[a].nabo.push_back(b); p[b].nabo.push_back(a); } }
 	}
@@ -25,9 +25,9 @@ bool Verden::Les(const std::string& tekst)
 
 void Verden::Start(int sp, unsigned fro)
 {
-	r = fro | 1; for (int n = 0; n < 8; ++n) Rnd(); spiller = sp; timer = 0; nesteId = 1; maal = 0; d.clear(); slag.clear(); hendelser.clear(); krig.assign(l.size() * l.size(), 0); i.assign(p.size(), {}); endret = true; nyEier.clear();
-	for (Provins& a : p) a.kontroll = a.eier;
-	for (int n = 0; n < static_cast<int>(l.size()); ++n) { Land& a = l[n]; a.lever = true; a.blokk = -1; a.trussel = 0; a.ekstrafabrikk = a.tatt = a.felt = 0; a.trening.clear(); a.mannskap = std::max(12.0, a.folk / 1000 * 0.004); a.utstyr = 12; nyEier.push_back(n); }
+	r = fro | 1; for (int n = 0; n < 8; ++n) Rnd(); spiller = sp; timer = 0; nesteId = 1; maal = 0; d.clear(); planer.clear(); nestePlan = 1; slag.clear(); hendelser.clear(); krig.assign(l.size() * l.size(), 0); i.assign(p.size(), {}); endret = true; nyEier.clear();
+	for (Provins& a : p) if (!a.hav) a.kontroll = a.eier = a.hjem; // en ny verden begynner med de ekte grensene
+	for (int n = 0; n < static_cast<int>(l.size()); ++n) { Land& a = l[n]; a.lever = true; a.hovedstad = a.hjem; a.blokk = -1; a.trussel = 0; a.ekstrafabrikk = a.tatt = a.felt = 0; a.trening.clear(); a.mannskap = std::max(12.0, a.folk / 1000 * 0.004); a.utstyr = 12; nyEier.push_back(n); }
 	Tell();
 	for (int n = 0; n < static_cast<int>(l.size()); ++n)
 	{
@@ -82,7 +82,7 @@ bool Verden::Fred(int a, int b)
 	for (Divisjon& q : d) if ((q.land == a || q.land == b) && !KanInn(q.land, q.prov)) { q.prov = l[q.land].hovedstad; q.rute.clear(); q.frem = 0; }
 	for (int c : {a, b}) if (p[l[c].hovedstad].eier != c) { int best = 0; for (int n = 1; n <= landprov; ++n) if (p[n].eier == c && (!best || p[n].verdi > p[best].verdi)) best = n; if (best) l[c].hovedstad = best; }
 	for (Divisjon& q : d) if ((q.land == a || q.land == b) && !KanInn(q.land, q.prov)) q.prov = l[q.land].hovedstad;
-	Fordel(); Tell(); endret = true; hendelser.push_back({Skjer::Fred, a, b, 0}); return true;
+	Fordel(); Tell(); endret = true; for (Plan& q : planer) if (a == spiller || b == spiller) if (q.mot == a || q.mot == b) { q.aktiv = false; q.maal.clear(); q.omraade.clear(); q.strek.clear(); } hendelser.push_back({Skjer::Fred, a, b, 0}); return true;
 }
 
 bool Verden::Tren(int land, bool panser)
@@ -112,8 +112,8 @@ std::vector<int> Verden::Vei(int land, int fra, int til) const
 }
 bool Verden::Flytt(Divisjon& q, int til)
 {
-	if (q.trekker) return false; if (til == q.prov) { q.rute.clear(); q.frem = 0; return true; }
-	std::vector<int> v = Vei(q.land, q.prov, til); if (v.empty()) return false; if (q.rute.empty() || q.rute[0] != v[0]) q.frem = 0; q.rute = v; return true;
+	if (q.trekker) return false; if (til == q.prov) { q.plan = 0; q.rute.clear(); q.frem = 0; return true; }
+	std::vector<int> v = Vei(q.land, q.prov, til); if (v.empty()) return false; q.plan = 0; if (q.rute.empty() || q.rute[0] != v[0]) q.frem = 0; q.rute = v; return true;
 }
 
 void Verden::Ta(int land, int prov)
@@ -228,20 +228,25 @@ void Verden::NyKrig()
 }
 
 // ------------------------------------------------ motstanderne, og spillerens divisjoner som styrer seg selv
-void Verden::Tenk(int a)
+void Verden::Tenk(int a, const Plan* plan)
 {
-	std::vector<int> egne; for (int n : [&] { std::vector<int> v; for (int k = 0; k < static_cast<int>(d.size()); ++k) if (d[k].land == a && d[k].styrke > 0) v.push_back(k); return v; }()) if (a != spiller || d[n].ordre != Ordre::Ingen) egne.push_back(n);
+	const auto Styrt = [&](const Divisjon& q) { return plan ? q.plan == plan->id : !q.plan && (a != spiller || q.ordre != Ordre::Ingen); };
+	const auto Angriper = [&](const Divisjon& q) { return plan ? q.plan == plan->id && plan->aktiv : !q.plan && (a != spiller || q.ordre == Ordre::Angrip); };
+	std::vector<int> egne; for (int n : [&] { std::vector<int> v; for (int k = 0; k < static_cast<int>(d.size()); ++k) if (d[k].land == a && d[k].styrke > 0) v.push_back(k); return v; }()) if (Styrt(d[n])) egne.push_back(n);
 	if (egne.empty()) return; const bool krigen = IKrig(a);
-	const auto Kraft = [&](int prov, bool fiende) { double m = 0; for (int n : i[prov]) { const Divisjon& q = d[n]; if (fiende ? Krig(a, q.land) : q.land == a) m += (q.panser ? 1.3 : 1.2) * (0.3 + 0.7 * q.styrke) * (0.3 + 0.7 * q.org / 100); } return m; };
-	std::vector<int> front; std::vector<double> trenger; if (krigen) for (int n = 1; n <= landprov; ++n) if (Venn(a, p[n].kontroll)) { double t = 0; bool f = false; for (int m : p[n].nabo) if (!p[m].hav && Krig(a, p[m].kontroll)) { f = true; t += Kraft(m, true) * 0.6; } if (f) { front.push_back(n); trenger.push_back(1.0 + t + p[n].verdi * 0.15); } }
+	const auto Kraft = [&](int prov, bool fiende) { double m = 0; for (int n : i[prov]) { const Divisjon& q = d[n]; if (fiende ? Krig(a, q.land) || (plan && q.land == plan->mot) : q.land == a) m += (q.panser ? 1.3 : 1.2) * (0.3 + 0.7 * q.styrke) * (0.3 + 0.7 * q.org / 100); } return m; };
+	std::vector<int> front; std::vector<double> trenger; if (plan) for (int n : plan->front) { double t = 0; for (int m : p[n].nabo) if (!p[m].hav && Motpart(*plan, p[m].kontroll)) t += Kraft(m, true) * 0.6; front.push_back(n); trenger.push_back(1.0 + t + p[n].verdi * 0.15); }
+	else if (krigen) for (int n = 1; n <= landprov; ++n) if (Venn(a, p[n].kontroll)) { double t = 0; bool f = false; for (int m : p[n].nabo) if (!p[m].hav && Krig(a, p[m].kontroll)) { f = true; t += Kraft(m, true) * 0.6; } if (f) { front.push_back(n); trenger.push_back(1.0 + t + p[n].verdi * 0.15); } }
 	// angrep der vi er sterkest
-	std::vector<char> brukt(d.size(), 0); const double mot = a == spiller ? 1.15 : 1.3; std::vector<std::pair<double, int>> maalene;
-	for (int f : front) for (int m : p[f].nabo) if (!p[m].hav && Krig(a, p[m].kontroll) && std::none_of(maalene.begin(), maalene.end(), [m](auto& q) { return q.second == m; })) maalene.push_back({Kraft(m, true) - p[m].verdi * 0.25 + Rnd() * 0.8, m});
+	std::vector<char> brukt(d.size(), 0); const double mot = plan ? 1.0 : a == spiller ? 1.15 : 1.3; // en plan tør mer, for den har spilleren bestemt
+	const auto Mulig = [&](int m) { if (p[m].hav || !Krig(a, p[m].kontroll)) return false; if (!plan) return true; if (!plan->aktiv || !Motpart(*plan, p[m].kontroll)) return false; if (plan->omraade.empty() || std::find(plan->omraade.begin(), plan->omraade.end(), m) != plan->omraade.end()) return true; for (int k : p[m].nabo) if (!p[k].hav && !Venn(a, p[k].kontroll)) return false; return true; }; // lommer som er igjen bak linjen, tas også
+	 std::vector<std::pair<double, int>> maalene;
+	for (int f : front) for (int m : p[f].nabo) if (Mulig(m) && std::none_of(maalene.begin(), maalene.end(), [m](auto& q) { return q.second == m; })) maalene.push_back({Kraft(m, true) - p[m].verdi * 0.25 + Rnd() * 0.8, m});
 	std::sort(maalene.begin(), maalene.end());
 	for (auto& [vekt, m] : maalene)
 	{
 		static const double T[5] = {1.0, 0.78, 0.55, 0.95, 0.85}; double k = 0; const double f = Kraft(m, true); std::vector<int> med; bool alt = false;
-		for (int s : p[m].nabo) for (int n : i[s]) { Divisjon& q = d[n]; if (q.land != a || (a == spiller && q.ordre != Ordre::Angrip) || q.trekker || brukt[n]) continue; if (!q.rute.empty()) { alt |= q.rute[0] == m; continue; } if (q.org < 55 || p[s].hav) continue; med.push_back(n); k += (q.panser ? 2.7 : 1.0) * T[p[m].terreng] * (0.35 + 0.65 * q.styrke) * q.org / 100; }
+		for (int s : p[m].nabo) for (int n : i[s]) { Divisjon& q = d[n]; if (q.land != a || !Angriper(q) || q.trekker || brukt[n]) continue; if (!q.rute.empty()) { alt |= q.rute[0] == m; continue; } if (q.org < 55 || p[s].hav) continue; med.push_back(n); k += (q.panser ? 2.7 : 1.0) * T[p[m].terreng] * (0.35 + 0.65 * q.styrke) * q.org / 100; }
 		if (med.empty()) continue; if (f <= 0) { if (alt) continue; med.resize(1); } else if (k < f * mot && !(alt && k > f * 0.5)) continue;
 		for (int n : med) { d[n].rute = {m}; d[n].frem = 0; brukt[n] = 1; }
 	}
@@ -257,19 +262,74 @@ void Verden::Tenk(int a)
 			for (size_t k = 0; k < g.size(); ++k) { const int s = g[k]; if (nr[s] >= 0 && s != q.prov) { const double v = her[nr[s]] / trenger[nr[s]] + dyp[s] * 0.09; if (v < b) { b = v; best = s; } } for (int m : p[s].nabo) if (bak[m] < 0 && !p[m].hav && Venn(a, p[m].kontroll)) { bak[m] = s; dyp[m] = dyp[s] + 1; g.push_back(m); } }
 			if (best >= 0) { std::vector<int> v; for (int s = best; s != q.prov; s = bak[s]) v.push_back(s); std::reverse(v.begin(), v.end()); q.rute = v; q.frem = 0; her[nr[best]] += 1.2; if (na >= 0) her[na] -= 1.2; continue; }
 			if (na >= 0) continue;
+			if (plan) { int m = 0; double k = 1e9; for (size_t i_ = 0; i_ < front.size(); ++i_) { const double v = her[i_] / trenger[i_] + Avstand(q.prov, front[i_]) * 0.002; if (v < k) { k = v; m = front[i_]; } } std::vector<int> v = Vei(a, q.prov, m); if (!v.empty()) { q.rute = v; q.frem = 0; her[nr[m]] += 1.2; } continue; } // over havet når det ikke finnes en vei på land
 		}
-		if (p[q.prov].hav || (krigen && q.org > 90 && (a == spiller ? q.ordre == Ordre::Angrip : Rnd() < 0.05)))
+		if (plan) continue; if (p[q.prov].hav || (krigen && !plan && q.org > 90 && (a == spiller ? q.ordre == Ordre::Angrip : Rnd() < 0.05)))
 		{
 			// ingen vei over land: gå i land på nærmeste fiendekyst, helst flere sammen
 			int best = 0; double b = 1e9; for (int m = 1; m <= landprov; ++m) if (p[m].kyst && Krig(a, p[m].kontroll)) { const double v = Avstand(q.prov, m) + Kraft(m, true) * 60 - p[m].verdi * 8; if (v < b) { b = v; best = m; } }
-			if (best && b < (a == spiller ? 4000 : 900)) { const std::vector<int> v = Vei(a, q.prov, best); if (!v.empty()) { const int s = q.prov; int med = 0; for (int k : std::vector<int>(i[s])) if (d[k].land == a && d[k].rute.empty() && !d[k].kamp && d[k].org > 70 && (a != spiller || d[k].ordre == Ordre::Angrip) && med++ < 5) { d[k].rute = v; d[k].frem = 0; } } }
+			if (best && b < (a == spiller ? 4000 : 900)) { const std::vector<int> v = Vei(a, q.prov, best); if (!v.empty()) { const int s = q.prov; int med = 0; for (int k : std::vector<int>(i[s])) if (d[k].land == a && d[k].rute.empty() && !d[k].kamp && d[k].org > 70 && Angriper(d[k]) && med++ < 5) { d[k].rute = v; d[k].frem = 0; } } }
 		}
 	}
 }
 
+// ------------------------------------------------ kampplanene
+Plan* Verden::FinnPlan(int id) { for (Plan& q : planer) if (q.id == id) return &q; return nullptr; }
+bool Verden::Motpart(const Plan& q, int k) const { return k == q.mot || (Krig(spiller, q.mot) && Krig(spiller, k) && Venn(q.mot, k)); }
+std::vector<int> Verden::Grense(int mot) const { std::vector<int> g; for (int n = 1; n <= landprov; ++n) if (Venn(spiller, p[n].kontroll)) for (int m : p[n].nabo) if (!p[m].hav && p[m].kontroll == mot) { g.push_back(n); break; } return g; }
+
+int Verden::LagPlan(const std::vector<int>& divisjoner, int mot, const std::vector<int>& front)
+{
+	if (mot < 0 || mot >= static_cast<int>(l.size()) || Venn(spiller, mot) || divisjoner.empty()) return 0; Plan q; q.mot = mot; q.grense = Grense(mot); q.hele = front.empty();
+	for (int n : q.grense) if (q.hele || std::find(front.begin(), front.end(), n) != front.end()) q.front.push_back(n); if (q.front.empty()) return 0;
+	q.id = nestePlan++; planer.push_back(q); Bli(q.id, divisjoner); return q.id;
+}
+void Verden::Bli(int plan, const std::vector<int>& divisjoner)
+{
+	if (!FinnPlan(plan)) return; for (int id : divisjoner) if (Divisjon* q = Finn(id); q && q->land == spiller) { q->plan = plan; q->ordre = Ordre::Ingen; if (!q->trekker && !q->kamp) { q->rute.clear(); q->frem = 0; } }
+	RyddPlaner(); endret = true; if (const Plan* a = FinnPlan(plan)) Tenk(spiller, a); // de går med en gang, også når spillet står i pause
+}
+void Verden::RyddPlaner() { const size_t f = planer.size(); planer.erase(std::remove_if(planer.begin(), planer.end(), [&](const Plan& a) { return std::none_of(d.begin(), d.end(), [&](const Divisjon& q) { return q.plan == a.id; }); }), planer.end()); endret |= planer.size() != f; } // en plan uten folk forsvinner
+void Verden::SlettPlan(int id) { for (Divisjon& q : d) if (q.plan == id) { q.plan = 0; if (!q.trekker) { q.rute.clear(); q.frem = 0; } } planer.erase(std::remove_if(planer.begin(), planer.end(), [id](const Plan& q) { return q.id == id; }), planer.end()); endret = true; }
+void Verden::Sett(int id, bool ja) { Plan* q = FinnPlan(id); if (!q) return; q->aktiv = ja; if (!ja) for (Divisjon& a : d) if (a.plan == id && !a.trekker && !a.rute.empty() && !Venn(spiller, p[a.rute.back()].kontroll)) { a.rute.clear(); a.frem = 0; } endret = true; Tenk(spiller, q); }
+
+bool Verden::Angrepslinje(int id, const std::vector<int>& provinser, const std::vector<std::pair<int, int>>& strek)
+{
+	Plan* q = FinnPlan(id); if (!q) return false; const auto Der = [&](int n) { return !p[n].hav && Motpart(*q, p[n].kontroll); };
+	// avstanden fra fronten, gjennom landet som skal tas
+	std::vector<int> E(p.size(), -1), D(p.size(), -1), nl(p.size(), 0), g; for (int n : q->front) { E[n] = 0; g.push_back(n); } for (size_t k = 0; k < g.size(); ++k) for (int m : p[g[k]].nabo) if (E[m] < 0 && Der(m)) { E[m] = E[g[k]] + 1; g.push_back(m); }
+	std::vector<int> maal_; g.clear(); for (int n : provinser) if (Der(n) && E[n] > 0 && D[n] < 0) { D[n] = 0; nl[n] = n; maal_.push_back(n); g.push_back(n); } if (maal_.empty()) return false;
+	for (size_t k = 0; k < g.size(); ++k) for (int m : p[g[k]].nabo) if (D[m] < 0 && Der(m)) { D[m] = D[g[k]] + 1; nl[m] = nl[g[k]]; g.push_back(m); }
+	q->maal = maal_; q->strek = strek; q->omraade.clear(); for (int n : g) if (E[n] > 0 && E[n] + D[n] <= E[nl[n]] + 1) q->omraade.push_back(n); endret = true; return true; // det som ligger bak linjen, er ikke med
+}
+
+void Verden::NyFront(Plan& q)
+{
+	std::vector<int> g; for (int n = 1; n <= landprov; ++n) if (Venn(spiller, p[n].kontroll)) for (int m : p[n].nabo) if (!p[m].hav && Motpart(q, p[m].kontroll)) { g.push_back(n); break; }
+	const auto I = [](const std::vector<int>& v, int n) { return std::binary_search(v.begin(), v.end(), n); }; std::sort(q.front.begin(), q.front.end()); std::sort(q.grense.begin(), q.grense.end());
+	if (g.empty()) { q.front.erase(std::remove_if(q.front.begin(), q.front.end(), [&](int n) { return !Venn(spiller, p[n].kontroll); }), q.front.end()); q.grense.clear(); return; }
+	if (g == q.grense && std::none_of(q.front.begin(), q.front.end(), [&](int n) { return !I(g, n); })) return; std::vector<int> ny; if (q.hele) ny = g; else for (int n : g)
+	{
+		// en tegnet linje følger med når grensen flytter seg, men kryper ikke bortover den delen som står stille
+		bool med = I(q.front, n); if (!med && !I(q.grense, n)) for (int m : p[n].nabo) { if (p[m].hav) continue; med |= I(q.front, m); for (int k : p[m].nabo) med |= !p[k].hav && I(q.front, k); } if (med) ny.push_back(n);
+	}
+	if (ny.empty() && !q.front.empty()) { const int f = q.front[q.front.size() / 2]; ny = g; std::sort(ny.begin(), ny.end(), [&](int x, int y) { return Avstand(x, f) < Avstand(y, f); }); ny.resize(std::min(ny.size(), q.front.size())); std::sort(ny.begin(), ny.end()); } q.front = ny; q.grense = g; endret = true;
+}
+
+void Verden::Planene()
+{
+	std::vector<int> bort; for (Plan& q : planer)
+	{
+		if (std::none_of(d.begin(), d.end(), [&](const Divisjon& a) { return a.plan == q.id; })) { bort.push_back(q.id); continue; } NyFront(q); if (!l[q.mot].lever || q.front.empty()) { bort.push_back(q.id); hendelser.push_back({Skjer::PlanBort, q.mot, 0, 0}); continue; }
+		if (q.aktiv && !q.maal.empty() && Krig(spiller, q.mot) && std::none_of(q.maal.begin(), q.maal.end(), [&](int n) { return Motpart(q, p[n].kontroll); })) { q.aktiv = false; hendelser.push_back({Skjer::PlanFerdig, q.mot, q.id, q.maal[q.maal.size() / 2]}); q.maal.clear(); q.omraade.clear(); q.strek.clear(); endret = true; }
+		Tenk(spiller, &q);
+	}
+	for (int id : bort) SlettPlan(id);
+}
+
 void Verden::Time()
 {
-	++timer; Kamp(); Rydd(); Gaa(); const int n = static_cast<int>(l.size()); for (int a = 0; a < n; ++a) if (l[a].lever && (timer + a * 5) % 12 == 0 && IKrig(a)) Tenk(a); if (timer % 24 == 0) Dag();
+	++timer; Kamp(); Rydd(); Gaa(); const int n = static_cast<int>(l.size()); for (int a = 0; a < n; ++a) if (l[a].lever && (timer + a * 5) % 12 == 0 && IKrig(a)) Tenk(a); if (timer % 6 == 0 && l[spiller].lever) Planene(); if (timer % 24 == 0) Dag();
 }
 
 // ------------------------------------------------ mål i sikte
@@ -301,18 +361,24 @@ std::string Verden::Dato() const
 // ------------------------------------------------ lagring
 std::string Verden::Lagre() const
 {
-	std::ostringstream s; s << "front 1 " << p.size() << ' ' << l.size() << ' ' << spiller << ' ' << timer << ' ' << nesteId << ' ' << maal << ' ' << startprov << ' ' << r << '\n'; for (int n = 1; n <= landprov; ++n) s << p[n].eier << ' ' << p[n].kontroll << ' '; s << '\n';
+	std::ostringstream s; s << "front 2 " << p.size() << ' ' << l.size() << ' ' << spiller << ' ' << timer << ' ' << nesteId << ' ' << maal << ' ' << startprov << ' ' << r << '\n'; for (int n = 1; n <= landprov; ++n) s << p[n].eier << ' ' << p[n].kontroll << ' '; s << '\n';
 	for (const Land& a : l) { s << a.hovedstad << ' ' << a.lever << ' ' << a.blokk << ' ' << a.trussel << ' ' << a.utstyr << ' ' << a.mannskap << ' ' << a.ekstrafabrikk << ' ' << a.tatt << ' ' << a.trening.size(); for (const Trening& t : a.trening) s << ' ' << t.panser << ' ' << t.dager; s << '\n'; }
 	int k = 0; for (char c : krig) k += c != 0; s << k; for (size_t n = 0; n < krig.size(); ++n) if (krig[n]) s << ' ' << n; s << '\n' << d.size() << '\n';
-	for (const Divisjon& q : d) { s << q.id << ' ' << q.land << ' ' << q.prov << ' ' << q.panser << ' ' << q.trekker << ' ' << q.org << ' ' << q.styrke << ' ' << q.frem << ' ' << static_cast<int>(q.ordre) << ' ' << q.rute.size(); for (int m : q.rute) s << ' ' << m; s << '\n'; } s << "slutt\n"; return s.str();
+	for (const Divisjon& q : d) { s << q.id << ' ' << q.land << ' ' << q.prov << ' ' << q.panser << ' ' << q.trekker << ' ' << q.org << ' ' << q.styrke << ' ' << q.frem << ' ' << static_cast<int>(q.ordre) << ' ' << q.plan << ' ' << q.rute.size(); for (int m : q.rute) s << ' ' << m; s << '\n'; } s << planer.size() << ' ' << nestePlan << '\n';
+	for (const Plan& q : planer) { s << q.id << ' ' << q.mot << ' ' << q.aktiv << ' ' << q.hele; for (const auto* v : {&q.front, &q.grense, &q.maal, &q.omraade}) { s << ' ' << v->size(); for (int n : *v) s << ' ' << n; } s << ' ' << q.strek.size(); for (const auto& [x, y] : q.strek) s << ' ' << x << ' ' << y; s << '\n'; } s << "slutt\n"; return s.str();
 }
 bool Verden::Last(const std::string& t)
 {
-	Verden v = *this; std::istringstream s(t); std::string o; int u = 0; size_t np = 0, nl = 0, k = 0; s >> o >> u >> np >> nl; if (o != "front" || u != 1 || np != p.size() || nl != l.size()) return false; s >> v.spiller >> v.timer >> v.nesteId >> v.maal >> v.startprov >> v.r; const auto Land_ = [&](int n) { return n >= 0 && n < static_cast<int>(nl); }; const auto Prov = [&](int n) { return n > 0 && n < static_cast<int>(np); };
+	Verden v = *this; std::istringstream s(t); std::string o; int u = 0; size_t np = 0, nl = 0, k = 0; s >> o >> u >> np >> nl; if (o != "front" || (u != 1 && u != 2) || np != p.size() || nl != l.size()) return false; s >> v.spiller >> v.timer >> v.nesteId >> v.maal >> v.startprov >> v.r; const auto Land_ = [&](int n) { return n >= 0 && n < static_cast<int>(nl); }; const auto Prov = [&](int n) { return n > 0 && n < static_cast<int>(np); };
 	if (!Land_(v.spiller) || v.maal < 0 || v.maal > MAALENE || !v.r) return false; for (int n = 1; n <= landprov; ++n) { s >> v.p[n].eier >> v.p[n].kontroll; if (!s || !Land_(v.p[n].eier) || !Land_(v.p[n].kontroll)) return false; }
 	for (Land& a : v.l) { s >> a.hovedstad >> a.lever >> a.blokk >> a.trussel >> a.utstyr >> a.mannskap >> a.ekstrafabrikk >> a.tatt >> k; if (!s || !Prov(a.hovedstad) || a.hovedstad > landprov || k > 1000) return false; a.trening.assign(k, {}); for (Trening& q : a.trening) s >> q.panser >> q.dager; }
 	v.krig.assign(nl * nl, 0); s >> k; if (!s || k > nl * nl) return false; for (size_t n = 0; n < k; ++n) { size_t q; s >> q; if (!s || q >= nl * nl) return false; v.krig[q] = 1; } s >> k; if (!s || k > 100000) return false; v.d.assign(k, {});
-	for (Divisjon& q : v.d) { int c = 0; size_t m = 0; s >> q.id >> q.land >> q.prov >> q.panser >> q.trekker >> q.org >> q.styrke >> q.frem >> c >> m; if (!s || !Land_(q.land) || !Prov(q.prov) || c < 0 || c > 2 || m > np) return false; q.ordre = static_cast<Ordre>(c); q.rute.assign(m, 0); for (int& a : q.rute) { s >> a; if (!Prov(a)) return false; } }
+	for (Divisjon& q : v.d) { int c = 0; size_t m = 0; s >> q.id >> q.land >> q.prov >> q.panser >> q.trekker >> q.org >> q.styrke >> q.frem >> c; q.plan = 0; if (u >= 2) s >> q.plan; s >> m; if (!s || !Land_(q.land) || !Prov(q.prov) || c < 0 || c > 2 || m > np) return false; q.ordre = static_cast<Ordre>(c); q.rute.assign(m, 0); for (int& a : q.rute) { s >> a; if (!Prov(a)) return false; } }
+	v.planer.clear(); v.nestePlan = 1; if (u >= 2) // utgave 1 hadde ingen planer
+	{
+		s >> k >> v.nestePlan; if (!s || k > 10000) return false; v.planer.assign(k, {});
+		for (Plan& q : v.planer) { s >> q.id >> q.mot >> q.aktiv >> q.hele; if (!s || !Land_(q.mot)) return false; for (auto* a : {&q.front, &q.grense, &q.maal, &q.omraade}) { size_t m = 0; s >> m; if (!s || m > np) return false; a->assign(m, 0); for (int& n : *a) { s >> n; if (!Prov(n) || n > landprov) return false; } } size_t m = 0; s >> m; if (!s || m > 100000) return false; q.strek.assign(m, {}); for (auto& [x, y] : q.strek) s >> x >> y; }
+	}
 	s >> o; if (o != "slutt") return false; *this = std::move(v); i.assign(p.size(), {}); Fordel(); slag.clear(); hendelser.clear(); endret = true; nyEier.clear(); for (int n = 0; n < static_cast<int>(l.size()); ++n) nyEier.push_back(n); Tell(); return true;
 }
 }

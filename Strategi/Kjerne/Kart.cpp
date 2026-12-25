@@ -37,7 +37,7 @@ int Kart::Provinsen(double x, double y) const
 	x = std::fmod(std::fmod(x, n[2].b) + n[2].b, n[2].b); if (y < 0 || y >= n[2].h) return 0; const int i = n[2].id[static_cast<size_t>(y) * n[2].b + static_cast<size_t>(x)]; return i ? i : [&] { const int k = n[0].id[static_cast<size_t>(y / 4) * n[0].b + static_cast<size_t>(x / 4)]; return k > land ? k : 0; }();
 }
 
-void Kart::Tegn(Lerret& u, const Verden& v, double mx, double my, double skala, int over, int valgtland, double tid)
+void Kart::Tegn(Lerret& u, const Verden& v, double mx, double my, double skala, int over, int valgtland, double tid, const Planlag& planer)
 {
 	const int k = skala < 0.36 ? 0 : skala < 0.72 ? 1 : 2; const Nivaa& q = n[k]; const double s = skala * (4 >> k), ox = mx / (4 >> k) - u.b * 0.5 / s, oy = my / (4 >> k) - u.h * 0.5 / s;
 	static std::vector<int> X; X.resize(static_cast<size_t>(u.b)); for (int x = 0; x < u.b; ++x) { int a = static_cast<int>(std::floor(ox + (x + 0.001) / s)) % q.b; X[x] = a < 0 ? a + q.b : a; }
@@ -56,6 +56,8 @@ void Kart::Tegn(Lerret& u, const Verden& v, double mx, double my, double skala, 
 			if (c != 40 && (Annet(hi) || Annet(ne))) { ut[x] = BLEKK; continue; }
 			int sett = Annet(op2[a]) || Annet(ne2[a]) || Annet(id[a >= band ? a - band : a - band + q.b]) || Annet(id[a + band < q.b ? a + band : a + band - q.b]) ? 1 : 0;
 			f = farger[(static_cast<size_t>(E[i] != e && ((a + Y) & 7) < 3 ? E[i] : e) * SETT + sett) * KODER + c];
+			if (const int o = planer.omraade[i]; o && c < 32) f = Bland(f, planer.farge[o], ((a - Y) & 7) < 2 ? 0.5f : 0.16f);
+			if (const int o = planer.prov[i]; o && sett) { const auto Mot = [&](int j) { return j > 0 && j <= land && planer.mot[o][static_cast<size_t>(K[j])]; }; if (Mot(op2[a]) || Mot(ne2[a]) || Mot(id[a >= band ? a - band : a - band + q.b]) || Mot(id[a + band < q.b ? a + band : a + band - q.b])) { ut[x] = planer.farge[o]; continue; } }
 			if (c != 40 && ((hi != i && hi && hi <= land) || (ne != i && ne && ne <= land))) f = Bland(f, 0x17111d, 0.3f);
 			if (i == over) f = Bland(f, 0xffffff, 0.22f); else if (e == valgtland) f = Bland(f, 0xffffff, puls);
 			ut[x] = f;

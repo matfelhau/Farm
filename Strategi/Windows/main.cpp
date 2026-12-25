@@ -63,7 +63,7 @@ Tast Oversett(WPARAM k)
 	switch (k)
 	{
 	case VK_SPACE: return Tast::Mellomrom; case VK_ESCAPE: return Tast::Esc; case VK_LEFT: return Tast::Venstre; case VK_RIGHT: return Tast::Hoyre; case VK_UP: return Tast::Opp; case VK_DOWN: return Tast::Ned; case VK_OEM_PLUS: case VK_ADD: return Tast::Pluss; case VK_OEM_MINUS: case VK_SUBTRACT: return Tast::Minus;
-	case '1': case '2': case '3': case '4': case '5': return static_cast<Tast>(static_cast<int>(Tast::En) + static_cast<int>(k - '1')); case 'A': return Tast::A; case 'H': return Tast::H; case 'G': return Tast::G; case 'Q': return Tast::Q; case 'E': return Tast::E; case 'R': return Tast::R; case 'F': return Tast::F; case 'M': return Tast::M; default: return Tast::Ingen;
+	case '1': case '2': case '3': case '4': case '5': return static_cast<Tast>(static_cast<int>(Tast::En) + static_cast<int>(k - '1')); case 'A': return Tast::A; case 'H': return Tast::H; case 'G': return Tast::G; case 'Q': return Tast::Q; case 'E': return Tast::E; case 'R': return Tast::R; case 'F': return Tast::F; case 'M': return Tast::M; case 'Z': return Tast::Z; case 'X': return Tast::X; case 'C': return Tast::C; default: return Tast::Ingen;
 	}
 }
 void Vis(HDC dc) { if (S->u.d.empty()) return; BITMAPINFO b = {}; b.bmiHeader.biSize = sizeof(BITMAPINFOHEADER); b.bmiHeader.biWidth = S->u.b; b.bmiHeader.biHeight = -S->u.h; b.bmiHeader.biPlanes = 1; b.bmiHeader.biBitCount = 32; b.bmiHeader.biCompression = BI_RGB; SetStretchBltMode(dc, COLORONCOLOR); StretchDIBits(dc, 0, 0, S->u.b * SKALERT, S->u.h * SKALERT, 0, 0, S->u.b, S->u.h, S->u.d.data(), &b, DIB_RGB_COLORS, SRCCOPY); }
